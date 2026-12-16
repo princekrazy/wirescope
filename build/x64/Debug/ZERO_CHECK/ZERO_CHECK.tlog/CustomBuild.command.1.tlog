@@ -1,0 +1,10 @@
+^C:\USERS\PRINCE\WIRESCOPE\BUILD\CMAKEFILES\D3D89CC7F023852F6A8B653872859111\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files\CMake\bin\cmake.exe" -SC:/Users/Prince/wirescope -BC:/Users/Prince/wirescope/build --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file C:/Users/Prince/wirescope/build/WireScope.sln
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
