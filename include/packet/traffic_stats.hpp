@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <chrono>
 
 #include "ipv4.hpp"
 
@@ -20,7 +21,11 @@ private:
 
     std::map<std::string, std::size_t> source_ip_counts;
 
+    std::chrono::steady_clock::time_point start_time;
+
 public:
+    TrafficStats();
+
     void record_packet(
         const IPv4Packet& packet,
         std::size_t packet_size
