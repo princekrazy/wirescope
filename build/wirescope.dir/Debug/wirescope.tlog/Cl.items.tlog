@@ -1,3 +1,5 @@
 C:\Users\Prince\wirescope\src\main.cpp;C:\Users\Prince\wirescope\build\wirescope.dir\Debug\main.obj
 C:\Users\Prince\wirescope\src\packet_decoder.cpp;C:\Users\Prince\wirescope\build\wirescope.dir\Debug\packet_decoder.obj
 C:\Users\Prince\wirescope\src\ipv4_decoder.cpp;C:\Users\Prince\wirescope\build\wirescope.dir\Debug\ipv4_decoder.obj
+C:\Users\Prince\wirescope\src\transport_decoder.cpp;C:\Users\Prince\wirescope\build\wirescope.dir\Debug\transport_decoder.obj
+C:\Users\Prince\wirescope\src\traffic_stats.cpp;C:\Users\Prince\wirescope\build\wirescope.dir\Debug\traffic_stats.obj

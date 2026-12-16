@@ -10,6 +10,12 @@
     <ClCompile Include="C:\Users\Prince\wirescope\src\ipv4_decoder.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="C:\Users\Prince\wirescope\src\transport_decoder.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\Prince\wirescope\src\traffic_stats.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="C:\Users\Prince\wirescope\CMakeLists.txt" />

@@ -11,11 +11,15 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+
 add_executable(wirescope
     src/main.cpp
     src/packet_decoder.cpp
     src/ipv4_decoder.cpp
+    src/transport_decoder.cpp
+    src/traffic_stats.cpp
 )
+
 
 target_include_directories(wirescope
     PRIVATE
