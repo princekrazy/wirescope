@@ -13,6 +13,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(wirescope
     src/main.cpp
+    src/packet_decoder.cpp
+    src/ipv4_decoder.cpp
 )
 
 target_include_directories(wirescope
