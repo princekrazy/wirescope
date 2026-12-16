@@ -18,12 +18,42 @@ add_executable(wirescope
     src/ipv4_decoder.cpp
     src/transport_decoder.cpp
     src/traffic_stats.cpp
+    src/capture.cpp
 )
 
 
 target_include_directories(wirescope
     PRIVATE
         ${PROJECT_SOURCE_DIR}/include
+)
+# Npcap SDK configuration
+set(NPCAP_SDK_PATH "C:/npcap-sdk-1.17")
+
+find_path(NPCAP_INCLUDE_DIR
+    NAMES pcap.h
+    PATHS "${NPCAP_SDK_PATH}/Include"
+    REQUIRED
+)
+
+find_library(NPCAP_WPCAP_LIBRARY
+    NAMES wpcap
+    PATHS "${NPCAP_SDK_PATH}/Lib/x64"
+    REQUIRED
+)
+
+find_library(NPCAP_PACKET_LIBRARY
+    NAMES Packet
+    PATHS "${NPCAP_SDK_PATH}/Lib/x64"
+    REQUIRED
+)
+
+target_include_directories(wirescope PRIVATE
+    ${NPCAP_INCLUDE_DIR}
+)
+
+target_link_libraries(wirescope PRIVATE
+    ${NPCAP_WPCAP_LIBRARY}
+    ${NPCAP_PACKET_LIBRARY}
 )
 
 if(MSVC)

@@ -1,0 +1,377 @@
+
+#include "packet/capture.hpp"
+
+#include "packet/packet_decoder.hpp"
+#include "packet/ipv4_decoder.hpp"
+#include "packet/transport_decoder.hpp"
+#include "packet/traffic_stats.hpp"
+
+#include <pcap.h>
+
+#include <iostream>
+#include <string>
+#include <vector>
+#include <span>
+#include <cstdint>
+#include <iomanip>
+#include <chrono>
+
+// List available network interfaces
+bool list_network_interfaces() {
+    pcap_if_t* devices = nullptr;
+    char error_buffer[PCAP_ERRBUF_SIZE];
+
+    if (pcap_findalldevs(&devices, error_buffer) == -1) {
+        std::cerr << "Failed to find interfaces: "
+                  << error_buffer << "\n";
+        return false;
+    }
+
+    if (devices == nullptr) {
+        std::cout << "No network interfaces found.\n";
+        return false;
+    }
+
+    std::cout << "\n========== NETWORK INTERFACES ==========\n";
+
+    int index = 1;
+
+    for (pcap_if_t* device = devices;
+         device != nullptr;
+         device = device->next) {
+
+        std::cout << "\n[" << index << "] "
+                  << (device->description
+                      ? device->description
+                      : "Unknown interface")
+                  << "\n";
+
+        std::cout << "    " << device->name << "\n";
+
+        index++;
+    }
+
+    std::cout << "========================================\n";
+
+    pcap_freealldevs(devices);
+    return true;
+}
+
+
+// Display live traffic dashboard
+void display_dashboard(const TrafficStats& stats) {
+    auto snapshot = stats.get_snapshot();
+
+    // Clear terminal
+    std::cout << "\033[2J\033[H";
+
+    std::cout << "========================================\n";
+    std::cout << "           WIRESCOPE DASHBOARD\n";
+    std::cout << "========================================\n\n";
+
+    std::cout << "Packets captured: "
+              << snapshot.total_packets << "\n";
+
+    std::cout << "Total bytes: "
+              << snapshot.total_bytes << "\n";
+
+    std::cout << std::fixed << std::setprecision(2);
+
+    std::cout << "Packets/sec: "
+              << snapshot.packets_per_second << "\n";
+
+    std::cout << "Average throughput: "
+              << snapshot.megabits_per_second << " Mbps\n";
+
+    std::cout << "\nProtocol breakdown\n";
+
+    std::cout << "TCP:  " << snapshot.tcp_packets << "\n";
+    std::cout << "UDP:  " << snapshot.udp_packets << "\n";
+    std::cout << "ICMP: " << snapshot.icmp_packets << "\n";
+    std::cout << "Other: " << snapshot.other_packets << "\n";
+
+    std::cout << "\nTop source IPs\n";
+
+    if (snapshot.top_sources.empty()) {
+        std::cout << "Waiting for traffic...\n";
+    }
+
+    for (const auto& [ip, count] : snapshot.top_sources) {
+        std::cout << ip << " : " << count << " packets\n";
+    }
+
+    std::cout << "\nPress Ctrl+C to stop capture.\n";
+
+    std::cout.flush();
+}
+
+
+// Start live packet capture
+void capture_live_packets() {
+    pcap_if_t* devices = nullptr;
+    char error_buffer[PCAP_ERRBUF_SIZE];
+
+    if (pcap_findalldevs(&devices, error_buffer) == -1) {
+        std::cerr << "Interface discovery failed: "
+                  << error_buffer << "\n";
+        return;
+    }
+
+    if (devices == nullptr) {
+        std::cout << "No network interfaces available.\n";
+        return;
+    }
+
+    std::vector<std::string> interface_names;
+
+    std::cout << "\nSelect a network interface:\n";
+
+    int index = 1;
+
+    for (pcap_if_t* device = devices;
+         device != nullptr;
+         device = device->next) {
+
+        interface_names.push_back(device->name);
+
+        std::cout << "[" << index << "] "
+                  << (device->description
+                      ? device->description
+                      : device->name)
+                  << "\n";
+
+        index++;
+    }
+
+    int choice;
+
+    std::cout << "\nEnter interface number: ";
+    std::cin >> choice;
+
+    if (!std::cin || choice < 1 ||
+        choice > static_cast<int>(interface_names.size())) {
+
+        std::cout << "Invalid interface selection.\n";
+        pcap_freealldevs(devices);
+        return;
+    }
+
+    std::string selected_interface =
+        interface_names[choice - 1];
+
+    pcap_freealldevs(devices);
+
+
+    // Select traffic filter
+    std::string filter;
+
+    std::cout << "\nSelect traffic filter:\n";
+    std::cout << "[1] All traffic\n";
+    std::cout << "[2] TCP only\n";
+    std::cout << "[3] UDP only\n";
+    std::cout << "[4] ICMP only\n";
+    std::cout << "Choice: ";
+
+    int filter_choice;
+    std::cin >> filter_choice;
+
+    switch (filter_choice) {
+        case 1: filter = ""; break;
+        case 2: filter = "tcp"; break;
+        case 3: filter = "udp"; break;
+        case 4: filter = "icmp"; break;
+
+        default:
+            std::cout << "Invalid filter selection.\n";
+            return;
+    }
+
+
+    // Open network interface
+    std::cout << "\nOpening interface...\n";
+
+    pcap_t* handle = pcap_open_live(
+        selected_interface.c_str(),
+        BUFSIZ,
+        1,
+        1000,
+        error_buffer
+    );
+
+    if (handle == nullptr) {
+        std::cerr << "Could not open interface: "
+                  << error_buffer << "\n";
+        return;
+    }
+
+
+    // Compile and apply BPF filter
+    if (!filter.empty()) {
+        bpf_program compiled_filter;
+
+        if (pcap_compile(
+            handle,
+            &compiled_filter,
+            filter.c_str(),
+            1,
+            PCAP_NETMASK_UNKNOWN
+        ) == -1) {
+
+            std::cerr << "Filter compilation failed: "
+                      << pcap_geterr(handle) << "\n";
+
+            pcap_close(handle);
+            return;
+        }
+
+        if (pcap_setfilter(handle, &compiled_filter) == -1) {
+            std::cerr << "Failed to apply filter: "
+                      << pcap_geterr(handle) << "\n";
+
+            pcap_freecode(&compiled_filter);
+            pcap_close(handle);
+            return;
+        }
+
+        pcap_freecode(&compiled_filter);
+    }
+
+
+    // Initialize statistics
+    TrafficStats stats;
+
+    int captured_count = 0;
+
+    auto last_dashboard_update =
+        std::chrono::steady_clock::now();
+
+    std::cout << "\nCapture started!\n";
+    std::cout << "Interface: " << selected_interface << "\n";
+    std::cout << "Filter: "
+              << (filter.empty() ? "All traffic" : filter)
+              << "\n";
+
+    std::cout << "Starting live dashboard...\n";
+
+
+    // Continuous capture loop
+    while (true) {
+
+        // Refresh dashboard approximately every second
+        auto now = std::chrono::steady_clock::now();
+
+        if (now - last_dashboard_update >=
+            std::chrono::seconds(1)) {
+
+            display_dashboard(stats);
+            last_dashboard_update = now;
+        }
+
+        pcap_pkthdr* header = nullptr;
+        const u_char* raw_packet = nullptr;
+
+        int result = pcap_next_ex(
+            handle,
+            &header,
+            &raw_packet
+        );
+
+        if (result == 0) {
+            // Timeout. Return to the loop to refresh dashboard.
+            continue;
+        }
+
+        if (result == -1) {
+            std::cerr << "\nCapture error: "
+                      << pcap_geterr(handle) << "\n";
+            break;
+        }
+
+        if (result == -2) {
+            break;
+        }
+
+        captured_count++;
+
+        std::span<const uint8_t> packet(
+            reinterpret_cast<const uint8_t*>(raw_packet),
+            header->caplen
+        );
+
+        // Decode Ethernet
+        auto ethernet = decode_ethernet(packet);
+
+        if (!ethernet) {
+            continue;
+        }
+
+        if (ethernet->header.ether_type != 0x0800) {
+            continue;
+        }
+
+
+        // Decode IPv4
+        auto ipv4_bytes = packet.subspan(14);
+
+        auto ipv4 = decode_ipv4(ipv4_bytes);
+
+        if (!ipv4) {
+            continue;
+        }
+
+
+        // Validate IPv4 lengths
+        std::size_t ip_header_length =
+            ipv4->header.header_length;
+
+        std::size_t ip_total_length =
+            ipv4->header.total_length;
+
+        if (ip_header_length > ip_total_length ||
+            ip_total_length > ipv4_bytes.size()) {
+            continue;
+        }
+
+
+        // Extract transport payload
+        auto transport_bytes = ipv4_bytes.subspan(
+            ip_header_length,
+            ip_total_length - ip_header_length
+        );
+
+
+        // Decode TCP
+        if (ipv4->header.protocol == 6) {
+
+            auto tcp = decode_tcp(transport_bytes);
+
+            if (!tcp) {
+                continue;
+            }
+        }
+
+        // Decode UDP
+        else if (ipv4->header.protocol == 17) {
+
+            auto udp = decode_udp(transport_bytes);
+
+            if (!udp) {
+                continue;
+            }
+        }
+
+
+        // Record valid IPv4 packet
+        stats.record_packet(*ipv4, header->caplen);
+    }
+
+
+    // Close capture
+    pcap_close(handle);
+
+    std::cout << "\nCapture stopped.\n";
+    std::cout << "Total frames received: "
+              << captured_count << "\n";
+
+    stats.print_report();
+}

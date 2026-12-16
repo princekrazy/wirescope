@@ -6,8 +6,24 @@
 #include <map>
 #include <string>
 #include <chrono>
+#include <vector>
 
 #include "ipv4.hpp"
+
+struct TrafficSnapshot {
+    std::size_t total_packets;
+    std::size_t total_bytes;
+
+    std::size_t tcp_packets;
+    std::size_t udp_packets;
+    std::size_t icmp_packets;
+    std::size_t other_packets;
+
+    double packets_per_second;
+    double megabits_per_second;
+
+    std::vector<std::pair<std::string, std::size_t>> top_sources;
+};
 
 class TrafficStats {
 private:
@@ -30,6 +46,8 @@ public:
         const IPv4Packet& packet,
         std::size_t packet_size
     );
+
+    TrafficSnapshot get_snapshot() const;
 
     void print_report() const;
 };
