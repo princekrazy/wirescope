@@ -1,10 +1,10 @@
-Start testing: Dec 17 20:52 South Africa Standard Time
+Start testing: Dec 17 21:25 South Africa Standard Time
 ----------------------------------------------------------
 1/1 Testing: WireScopePacketTests
 1/1 Test: WireScopePacketTests
 Command: "C:/Users/Prince/wirescope/build/Debug/wirescope_tests.exe"
 Directory: C:/Users/Prince/wirescope/build
-"WireScopePacketTests" start time: Dec 17 20:52 South Africa Standard Time
+"WireScopePacketTests" start time: Dec 17 21:25 South Africa Standard Time
 Output:
 ----------------------------------------------------------
 
@@ -67,11 +67,11 @@ Tests passed: 49
 Tests failed: 0
 ====================================
 <end of output>
-Test time =   0.06 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"WireScopePacketTests" end time: Dec 17 20:52 South Africa Standard Time
+"WireScopePacketTests" end time: Dec 17 21:25 South Africa Standard Time
 "WireScopePacketTests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Dec 17 20:52 South Africa Standard Time
+End testing: Dec 17 21:25 South Africa Standard Time

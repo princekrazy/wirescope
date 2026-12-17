@@ -1,2 +1,2 @@
-WireScopePacketTests 9 0.00628531
+WireScopePacketTests 10 0.00259619
 ---

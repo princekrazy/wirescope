@@ -384,23 +384,19 @@ void capture_live_packets() {
                 ip_total_length - ip_header_length
             );
 
-            if (ipv4->header.protocol == 6) {
-                if (!decode_tcp(transport_bytes)) {
-                    continue;
-                }
-            }
-            else if (ipv4->header.protocol == 17) {
-                if (!decode_udp(transport_bytes)) {
-                    continue;
-                }
-            }
+           if (ipv4->header.protocol == 6) {
+    (void)decode_tcp(transport_bytes);
+}
+else if (ipv4->header.protocol == 17) {
+    (void)decode_udp(transport_bytes);
+}
         }
 
         // Record packet exactly once
         stats.record_packet(
             *ipv4,
             header->caplen,
-            ethernet->header.vlan_id
+            ethernet->header
         );
     }
 
@@ -619,7 +615,7 @@ if (ipv4->header.fragment_offset == 0) {
 stats.record_packet(
     *ipv4,
     header->caplen,
-    ethernet->header.vlan_id
+    ethernet->header
 );
     }
 

@@ -6,6 +6,7 @@
 #include <iomanip>
 #include <vector>
 #include <algorithm>
+#include <set>
 
 TrafficStats::TrafficStats() {
     start_time = std::chrono::steady_clock::now();
@@ -14,15 +15,23 @@ TrafficStats::TrafficStats() {
 void TrafficStats::record_packet(
     const IPv4Packet& packet,
     std::size_t packet_size,
-    uint16_t vlan_id
+    const EthernetHeader& ethernet_header
 ) {
-    // Count VLAN-tagged packets with nonzero VLAN IDs.
-    // VLAN ID 0 support will be added with an explicit tag flag.
-    if (vlan_id != 0) {
+    // Count the packet once if at least one VLAN tag exists.
+    if (ethernet_header.is_vlan_tagged) {
         vlan_packets++;
-        vlan_counts[vlan_id]++;
+
+        // Count each distinct VLAN ID once per packet.
+        std::set<uint16_t> counted_vlan_ids;
+
+        for (uint16_t vlan_id : ethernet_header.vlan_ids) {
+            if (counted_vlan_ids.insert(vlan_id).second) {
+                vlan_counts[vlan_id]++;
+            }
+        }
     }
 
+    // Count the IPv4 packet exactly once.
     total_packets++;
     total_bytes += packet_size;
 
