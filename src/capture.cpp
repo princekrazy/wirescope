@@ -7,7 +7,8 @@
 #include "packet/traffic_stats.hpp"
 
 #include <pcap.h>
-
+#include <atomic>
+#include <windows.h>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -104,10 +105,25 @@ void display_dashboard(const TrafficStats& stats) {
 
     std::cout.flush();
 }
+std::atomic<bool> running{true};
+
+BOOL WINAPI console_handler(DWORD signal) {
+    if (signal == CTRL_C_EVENT ||
+        signal == CTRL_BREAK_EVENT ||
+        signal == CTRL_CLOSE_EVENT) {
+
+        running = false;
+        return TRUE;
+    }
+
+    return FALSE;
+}
 
 
 // Start live packet capture
 void capture_live_packets() {
+    running = true;
+SetConsoleCtrlHandler(console_handler, TRUE);
     pcap_if_t* devices = nullptr;
     char error_buffer[PCAP_ERRBUF_SIZE];
 
@@ -255,7 +271,7 @@ void capture_live_packets() {
 
 
     // Continuous capture loop
-    while (true) {
+    while (running) {
 
         // Refresh dashboard approximately every second
         auto now = std::chrono::steady_clock::now();
@@ -364,6 +380,7 @@ void capture_live_packets() {
         // Record valid IPv4 packet
         stats.record_packet(*ipv4, header->caplen);
     }
+    SetConsoleCtrlHandler(console_handler, FALSE);
 
 
     // Close capture
@@ -371,6 +388,120 @@ void capture_live_packets() {
 
     std::cout << "\nCapture stopped.\n";
     std::cout << "Total frames received: "
+              << captured_count << "\n";
+
+    stats.print_report();
+}
+void analyze_pcap_file() {
+
+    std::string file_path;
+
+    std::cout << "\nEnter path to PCAP file: ";
+    std::getline(std::cin >> std::ws, file_path);
+
+    char error_buffer[PCAP_ERRBUF_SIZE];
+
+    pcap_t* handle = pcap_open_offline(
+        file_path.c_str(),
+        error_buffer
+    );
+
+    if (handle == nullptr) {
+        std::cerr << "Failed to open PCAP file: "
+                  << error_buffer << "\n";
+        return;
+    }
+
+    std::cout << "\nAnalyzing PCAP file...\n";
+
+    TrafficStats stats;
+    int captured_count = 0;
+
+    struct pcap_pkthdr* header;
+    const u_char* packet_data;
+
+    while (true) {
+
+        int result = pcap_next_ex(
+            handle,
+            &header,
+            &packet_data
+        );
+
+        // End of file
+        if (result == -2) {
+            break;
+        }
+
+        // Capture error
+        if (result == -1) {
+            std::cerr << "PCAP read error: "
+                      << pcap_geterr(handle) << "\n";
+            break;
+        }
+
+        if (result == 0) {
+            continue;
+        }
+
+        captured_count++;
+
+        std::span<const uint8_t> packet(
+            packet_data,
+            header->caplen
+        );
+
+        auto ethernet = decode_ethernet(packet);
+
+        if (!ethernet || ethernet->header.ether_type != 0x0800) {
+            continue;
+        }
+
+        auto ipv4_bytes = packet.subspan(14);
+
+        auto ipv4 = decode_ipv4(ipv4_bytes);
+
+        if (!ipv4) {
+            continue;
+        }
+
+        std::size_t ip_header_length =
+            ipv4->header.header_length;
+
+        std::size_t ip_total_length =
+            ipv4->header.total_length;
+
+        if (ip_header_length > ip_total_length ||
+            ip_total_length > ipv4_bytes.size()) {
+            continue;
+        }
+
+        auto transport_bytes = ipv4_bytes.subspan(
+            ip_header_length,
+            ip_total_length - ip_header_length
+        );
+
+        if (ipv4->header.protocol == 6) {
+
+            if (!decode_tcp(transport_bytes)) {
+                continue;
+            }
+
+        } else if (ipv4->header.protocol == 17) {
+
+            if (!decode_udp(transport_bytes)) {
+                continue;
+            }
+        }
+
+        stats.record_packet(*ipv4, header->caplen);
+    }
+
+    pcap_close(handle);
+
+    std::cout << "\n========== PCAP ANALYSIS COMPLETE ==========\n";
+
+    std::cout << "Total frames processed: "
               << captured_count << "\n";
 
     stats.print_report();
