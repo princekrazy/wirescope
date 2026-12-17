@@ -8,6 +8,9 @@
       <FullPath>C:\Users\Prince\wirescope\build\Debug\wirescope.exe</FullPath>
     </ProjectOutput>
     <ProjectOutput>
+      <FullPath>C:\Users\Prince\wirescope\build\Debug\wirescope_tests.exe</FullPath>
+    </ProjectOutput>
+    <ProjectOutput>
       <FullPath>C:\Users\Prince\wirescope\build\x64\Debug\ALL_BUILD</FullPath>
     </ProjectOutput>
   </ProjectOutputs>

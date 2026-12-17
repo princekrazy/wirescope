@@ -68,16 +68,22 @@ std::optional<IPv4Packet> decode_ipv4(
         read_uint16(packet, 4);
 
     // Extract fragmentation flags and offset.
-    uint16_t fragment_field = read_uint16(packet, 6);
+    // Extract fragmentation flags and offset.
+uint16_t fragment_field = read_uint16(packet, 6);
 
-    result.header.dont_fragment =
-        (fragment_field & 0x4000) != 0;
+// The highest bit is reserved and must be zero.
+if ((fragment_field & 0x8000) != 0) {
+    return std::nullopt;
+}
 
-    result.header.more_fragments =
-        (fragment_field & 0x2000) != 0;
+result.header.dont_fragment =
+    (fragment_field & 0x4000) != 0;
 
-    result.header.fragment_offset =
-        fragment_field & 0x1FFF;
+result.header.more_fragments =
+    (fragment_field & 0x2000) != 0;
+
+result.header.fragment_offset =
+    fragment_field & 0x1FFF;
 
     // Extract TTL and protocol.
     result.header.ttl = packet[8];

@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-
+# Main application
 add_executable(wirescope
     src/main.cpp
     src/packet_decoder.cpp
@@ -21,11 +21,10 @@ add_executable(wirescope
     src/capture.cpp
 )
 
-
-target_include_directories(wirescope
-    PRIVATE
-        ${PROJECT_SOURCE_DIR}/include
+target_include_directories(wirescope PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
 )
+
 # Npcap SDK configuration
 set(NPCAP_SDK_PATH "C:/npcap-sdk-1.17")
 
@@ -56,8 +55,34 @@ target_link_libraries(wirescope PRIVATE
     ${NPCAP_PACKET_LIBRARY}
 )
 
+# Compiler warnings
 if(MSVC)
     target_compile_options(wirescope PRIVATE /W4)
 else()
     target_compile_options(wirescope PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# Automated tests
+enable_testing()
+
+add_executable(wirescope_tests
+    tests/packet_decoder_tests.cpp
+    src/packet_decoder.cpp
+    src/ipv4_decoder.cpp
+    src/transport_decoder.cpp
+)
+
+target_include_directories(wirescope_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+if(MSVC)
+    target_compile_options(wirescope_tests PRIVATE /W4)
+else()
+    target_compile_options(wirescope_tests PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_test(
+    NAME WireScopePacketTests
+    COMMAND wirescope_tests
+)

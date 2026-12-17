@@ -1,3 +1,5 @@
 C:/Users/Prince/wirescope/build/CMakeFiles/wirescope.dir
+C:/Users/Prince/wirescope/build/CMakeFiles/wirescope_tests.dir
+C:/Users/Prince/wirescope/build/CMakeFiles/RUN_TESTS.dir
 C:/Users/Prince/wirescope/build/CMakeFiles/ALL_BUILD.dir
 C:/Users/Prince/wirescope/build/CMakeFiles/ZERO_CHECK.dir

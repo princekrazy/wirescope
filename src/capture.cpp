@@ -597,31 +597,30 @@ void analyze_pcap_file() {
         }
 
         // Only decode transport headers in the first fragment
-        if (ipv4->header.fragment_offset == 0) {
+     // Only the first fragment contains the beginning of the
+// TCP or UDP header.
+if (ipv4->header.fragment_offset == 0) {
 
-            auto transport_bytes = ipv4_bytes.subspan(
-                ip_header_length,
-                ip_total_length - ip_header_length
-            );
+    auto transport_bytes = ipv4_bytes.subspan(
+        ipv4->header.header_length,
+        ipv4->header.total_length - ipv4->header.header_length
+    );
 
-            if (ipv4->header.protocol == 6) {
-                if (!decode_tcp(transport_bytes)) {
-                    continue;
-                }
-            }
-            else if (ipv4->header.protocol == 17) {
-                if (!decode_udp(transport_bytes)) {
-                    continue;
-                }
-            }
-        }
+    if (ipv4->header.protocol == 6) {
+        (void)decode_tcp(transport_bytes);
+    }
+    else if (ipv4->header.protocol == 17) {
+        (void)decode_udp(transport_bytes);
+    }
+}
 
-        // Record packet exactly once
-        stats.record_packet(
-            *ipv4,
-            header->caplen,
-            ethernet->header.vlan_id
-        );
+// Count every successfully decoded IPv4 packet,
+// regardless of whether transport decoding succeeded.
+stats.record_packet(
+    *ipv4,
+    header->caplen,
+    ethernet->header.vlan_id
+);
     }
 
     pcap_close(handle);

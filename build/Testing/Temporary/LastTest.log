@@ -1,0 +1,77 @@
+Start testing: Dec 17 20:52 South Africa Standard Time
+----------------------------------------------------------
+1/1 Testing: WireScopePacketTests
+1/1 Test: WireScopePacketTests
+Command: "C:/Users/Prince/wirescope/build/Debug/wirescope_tests.exe"
+Directory: C:/Users/Prince/wirescope/build
+"WireScopePacketTests" start time: Dec 17 20:52 South Africa Standard Time
+Output:
+----------------------------------------------------------
+
+====================================
+       WireScope Automated Tests
+====================================
+
+[PASS] Decode standard Ethernet frame
+[PASS] Reject truncated Ethernet frame
+[PASS] Decode VLAN-tagged Ethernet frame
+[PASS] Reject truncated VLAN frame
+[PASS] Accept unknown EtherType
+[PASS] Decode standard IPv4 packet
+[PASS] Reject invalid IPv4 version
+[PASS] Detect IPv4 Don't Fragment flag
+[PASS] Detect IPv4 More Fragments flag
+[PASS] Decode IPv4 fragment offset
+[PASS] Reject truncated IPv4 packet
+[PASS] Reject IPv4 total length exceeding captured data
+[PASS] Reject IPv4 IHL below minimum
+[PASS] Reject truncated IPv4 options
+[PASS] Reject IPv4 total length below header
+[PASS] Decode maximum IPv4 fragment offset
+[PASS] Decode combined IPv4 fragmentation flags
+[PASS] Reject reserved IPv4 flag
+[PASS] Q-in-Q packet decodes
+[PASS] Q-in-Q is marked as VLAN tagged
+[PASS] Q-in-Q contains two VLAN IDs
+[PASS] Q-in-Q outer VLAN ID is correct
+[PASS] Q-in-Q inner VLAN ID is correct
+[PASS] Q-in-Q compatibility VLAN ID is outermost
+[PASS] Q-in-Q final EtherType is IPv4
+[PASS] Q-in-Q header length is 22 bytes
+[PASS] Triple VLAN packet decodes
+[PASS] Triple VLAN contains three VLAN IDs
+[PASS] Triple VLAN outer ID is correct
+[PASS] Triple VLAN middle ID is correct
+[PASS] Triple VLAN inner ID is correct
+[PASS] Triple VLAN header length is 26 bytes
+[PASS] Truncated inner VLAN tag is rejected
+[PASS] VLAN ID zero packet decodes
+[PASS] VLAN ID zero is still marked as tagged
+[PASS] VLAN ID zero is stored
+[PASS] VLAN ID zero is preserved
+[PASS] Decode valid TCP header
+[PASS] Decode TCP source and destination ports
+[PASS] Decode TCP SYN, ACK and FIN flags
+[PASS] Reject truncated TCP header
+[PASS] Reject invalid TCP header length
+[PASS] Reject TCP header length exceeding packet
+[PASS] Decode all supported TCP flags
+[PASS] Decode valid UDP header
+[PASS] Decode UDP source and destination ports
+[PASS] Reject invalid UDP length
+[PASS] Reject truncated UDP header
+[PASS] Reject UDP length exceeding packet
+
+====================================
+Tests passed: 49
+Tests failed: 0
+====================================
+<end of output>
+Test time =   0.06 sec
+----------------------------------------------------------
+Test Passed.
+"WireScopePacketTests" end time: Dec 17 20:52 South Africa Standard Time
+"WireScopePacketTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 17 20:52 South Africa Standard Time

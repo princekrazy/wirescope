@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\Prince\wirescope\build\CMakeFiles\d3d89cc7f023852f6a8b653872859111\RUN_TESTS_force.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{5D81AAD5-0A11-361C-B05A-3057780129FD}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

@@ -178,6 +178,10 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <Project>{EB5B9066-A438-3F48-82E1-4FCBFBD786FD}</Project>
       <Name>wirescope</Name>
     </ProjectReference>
+    <ProjectReference Include="C:\Users\Prince\wirescope\build\wirescope_tests.vcxproj">
+      <Project>{D3DD7DBF-91B4-32B7-9D17-42EF4E074490}</Project>
+      <Name>wirescope_tests</Name>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
