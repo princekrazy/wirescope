@@ -13,18 +13,39 @@ TrafficStats::TrafficStats() {
 
 void TrafficStats::record_packet(
     const IPv4Packet& packet,
-    std::size_t packet_size
+    std::size_t packet_size,
+    uint16_t vlan_id
 ) {
+    // Count VLAN-tagged packets with nonzero VLAN IDs.
+    // VLAN ID 0 support will be added with an explicit tag flag.
+    if (vlan_id != 0) {
+        vlan_packets++;
+        vlan_counts[vlan_id]++;
+    }
+
     total_packets++;
     total_bytes += packet_size;
 
+    // Track protocol statistics.
     switch (packet.header.protocol) {
-        case 6: tcp_packets++; break;
-        case 17: udp_packets++; break;
-        case 1: icmp_packets++; break;
-        default: other_packets++; break;
+        case 6:
+            tcp_packets++;
+            break;
+
+        case 17:
+            udp_packets++;
+            break;
+
+        case 1:
+            icmp_packets++;
+            break;
+
+        default:
+            other_packets++;
+            break;
     }
 
+    // Track source IP addresses.
     std::string source_ip =
         format_ip(packet.header.source_ip);
 
@@ -46,22 +67,31 @@ TrafficSnapshot TrafficStats::get_snapshot() const {
     double bytes_per_second =
         static_cast<double>(total_bytes) / elapsed_seconds;
 
-    TrafficSnapshot snapshot{
-        total_packets,
-        total_bytes,
-        tcp_packets,
-        udp_packets,
-        icmp_packets,
-        other_packets,
-        static_cast<double>(total_packets) / elapsed_seconds,
-        (bytes_per_second * 8.0) / 1'000'000.0,
-        {}
-    };
+    TrafficSnapshot snapshot{};
 
+    snapshot.total_packets = total_packets;
+    snapshot.total_bytes = total_bytes;
+
+    snapshot.tcp_packets = tcp_packets;
+    snapshot.udp_packets = udp_packets;
+    snapshot.icmp_packets = icmp_packets;
+    snapshot.other_packets = other_packets;
+
+    snapshot.packets_per_second =
+        static_cast<double>(total_packets) / elapsed_seconds;
+
+    snapshot.megabits_per_second =
+        (bytes_per_second * 8.0) / 1'000'000.0;
+
+    snapshot.vlan_packets = vlan_packets;
+    snapshot.vlan_counts = vlan_counts;
+
+    // Copy source IP statistics.
     for (const auto& entry : source_ip_counts) {
         snapshot.top_sources.push_back(entry);
     }
 
+    // Sort source IPs by packet count.
     std::sort(
         snapshot.top_sources.begin(),
         snapshot.top_sources.end(),
@@ -70,6 +100,7 @@ TrafficSnapshot TrafficStats::get_snapshot() const {
         }
     );
 
+    // Keep only the top five sources.
     if (snapshot.top_sources.size() > 5) {
         snapshot.top_sources.resize(5);
     }
@@ -101,6 +132,16 @@ void TrafficStats::print_report() const {
     std::cout << "UDP:  " << snapshot.udp_packets << "\n";
     std::cout << "ICMP: " << snapshot.icmp_packets << "\n";
     std::cout << "Other: " << snapshot.other_packets << "\n";
+
+    std::cout << "\nVLAN statistics:\n";
+
+    std::cout << "VLAN-tagged packets: "
+              << snapshot.vlan_packets << "\n";
+
+    for (const auto& [vlan_id, count] : snapshot.vlan_counts) {
+        std::cout << "VLAN " << vlan_id
+                  << ": " << count << " packets\n";
+    }
 
     std::cout << "\nTop source IPs:\n";
 

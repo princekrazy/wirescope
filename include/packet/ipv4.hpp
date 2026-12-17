@@ -17,6 +17,9 @@ struct IPv4Header {
 
     std::array<uint8_t, 4> source_ip;
     std::array<uint8_t, 4> destination_ip;
+    bool dont_fragment = false;
+bool more_fragments = false;
+uint16_t fragment_offset = 0;
 };
 
 struct IPv4Packet {

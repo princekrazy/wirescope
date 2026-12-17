@@ -17,6 +17,21 @@
 #include <iomanip>
 #include <chrono>
 
+// Ctrl+C handling
+std::atomic<bool> running{true};
+
+BOOL WINAPI console_handler(DWORD signal) {
+    if (signal == CTRL_C_EVENT ||
+        signal == CTRL_BREAK_EVENT ||
+        signal == CTRL_CLOSE_EVENT) {
+
+        running = false;
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
 // List available network interfaces
 bool list_network_interfaces() {
     pcap_if_t* devices = nullptr;
@@ -58,19 +73,17 @@ bool list_network_interfaces() {
     return true;
 }
 
-
-// Display live traffic dashboard
+// Display traffic dashboard
 void display_dashboard(const TrafficStats& stats) {
     auto snapshot = stats.get_snapshot();
 
-    // Clear terminal
     std::cout << "\033[2J\033[H";
 
     std::cout << "========================================\n";
     std::cout << "           WIRESCOPE DASHBOARD\n";
     std::cout << "========================================\n\n";
 
-    std::cout << "Packets captured: "
+    std::cout << "IPv4 packets analyzed: "
               << snapshot.total_packets << "\n";
 
     std::cout << "Total bytes: "
@@ -91,6 +104,20 @@ void display_dashboard(const TrafficStats& stats) {
     std::cout << "ICMP: " << snapshot.icmp_packets << "\n";
     std::cout << "Other: " << snapshot.other_packets << "\n";
 
+    std::cout << "\nVLAN Statistics\n";
+
+    std::cout << "VLAN-tagged packets: "
+              << snapshot.vlan_packets << "\n";
+
+    if (snapshot.vlan_counts.empty()) {
+        std::cout << "No VLAN traffic detected.\n";
+    } else {
+        for (const auto& [vlan_id, count] : snapshot.vlan_counts) {
+            std::cout << "VLAN " << vlan_id
+                      << ": " << count << " packets\n";
+        }
+    }
+
     std::cout << "\nTop source IPs\n";
 
     if (snapshot.top_sources.empty()) {
@@ -105,25 +132,10 @@ void display_dashboard(const TrafficStats& stats) {
 
     std::cout.flush();
 }
-std::atomic<bool> running{true};
-
-BOOL WINAPI console_handler(DWORD signal) {
-    if (signal == CTRL_C_EVENT ||
-        signal == CTRL_BREAK_EVENT ||
-        signal == CTRL_CLOSE_EVENT) {
-
-        running = false;
-        return TRUE;
-    }
-
-    return FALSE;
-}
-
 
 // Start live packet capture
 void capture_live_packets() {
-    running = true;
-SetConsoleCtrlHandler(console_handler, TRUE);
+
     pcap_if_t* devices = nullptr;
     char error_buffer[PCAP_ERRBUF_SIZE];
 
@@ -177,7 +189,6 @@ SetConsoleCtrlHandler(console_handler, TRUE);
 
     pcap_freealldevs(devices);
 
-
     // Select traffic filter
     std::string filter;
 
@@ -202,7 +213,6 @@ SetConsoleCtrlHandler(console_handler, TRUE);
             return;
     }
 
-
     // Open network interface
     std::cout << "\nOpening interface...\n";
 
@@ -219,7 +229,6 @@ SetConsoleCtrlHandler(console_handler, TRUE);
                   << error_buffer << "\n";
         return;
     }
-
 
     // Compile and apply BPF filter
     if (!filter.empty()) {
@@ -252,14 +261,18 @@ SetConsoleCtrlHandler(console_handler, TRUE);
         pcap_freecode(&compiled_filter);
     }
 
-
     // Initialize statistics
     TrafficStats stats;
 
     int captured_count = 0;
+    int fragmented_packets = 0;
+    int non_initial_fragments = 0;
 
     auto last_dashboard_update =
         std::chrono::steady_clock::now();
+
+    running = true;
+    SetConsoleCtrlHandler(console_handler, TRUE);
 
     std::cout << "\nCapture started!\n";
     std::cout << "Interface: " << selected_interface << "\n";
@@ -267,13 +280,9 @@ SetConsoleCtrlHandler(console_handler, TRUE);
               << (filter.empty() ? "All traffic" : filter)
               << "\n";
 
-    std::cout << "Starting live dashboard...\n";
-
-
     // Continuous capture loop
     while (running) {
 
-        // Refresh dashboard approximately every second
         auto now = std::chrono::steady_clock::now();
 
         if (now - last_dashboard_update >=
@@ -293,7 +302,6 @@ SetConsoleCtrlHandler(console_handler, TRUE);
         );
 
         if (result == 0) {
-            // Timeout. Return to the loop to refresh dashboard.
             continue;
         }
 
@@ -325,18 +333,25 @@ SetConsoleCtrlHandler(console_handler, TRUE);
             continue;
         }
 
+        // Locate IPv4 header
+        auto ethernet_header_length =
+            ethernet->header.header_length;
+
+        if (packet.size() < ethernet_header_length) {
+            continue;
+        }
+
+        auto ipv4_bytes = packet.subspan(
+            ethernet_header_length
+        );
 
         // Decode IPv4
-        auto ipv4_bytes = packet.subspan(14);
-
         auto ipv4 = decode_ipv4(ipv4_bytes);
 
         if (!ipv4) {
             continue;
         }
 
-
-        // Validate IPv4 lengths
         std::size_t ip_header_length =
             ipv4->header.header_length;
 
@@ -348,50 +363,67 @@ SetConsoleCtrlHandler(console_handler, TRUE);
             continue;
         }
 
+        // Check IPv4 fragmentation
+        bool is_fragmented =
+            ipv4->header.more_fragments ||
+            ipv4->header.fragment_offset > 0;
 
-        // Extract transport payload
-        auto transport_bytes = ipv4_bytes.subspan(
-            ip_header_length,
-            ip_total_length - ip_header_length
+        if (is_fragmented) {
+            fragmented_packets++;
+        }
+
+        if (ipv4->header.fragment_offset > 0) {
+            non_initial_fragments++;
+        }
+
+        // Only decode transport headers in the first fragment
+        if (ipv4->header.fragment_offset == 0) {
+
+            auto transport_bytes = ipv4_bytes.subspan(
+                ip_header_length,
+                ip_total_length - ip_header_length
+            );
+
+            if (ipv4->header.protocol == 6) {
+                if (!decode_tcp(transport_bytes)) {
+                    continue;
+                }
+            }
+            else if (ipv4->header.protocol == 17) {
+                if (!decode_udp(transport_bytes)) {
+                    continue;
+                }
+            }
+        }
+
+        // Record packet exactly once
+        stats.record_packet(
+            *ipv4,
+            header->caplen,
+            ethernet->header.vlan_id
         );
-
-
-        // Decode TCP
-        if (ipv4->header.protocol == 6) {
-
-            auto tcp = decode_tcp(transport_bytes);
-
-            if (!tcp) {
-                continue;
-            }
-        }
-
-        // Decode UDP
-        else if (ipv4->header.protocol == 17) {
-
-            auto udp = decode_udp(transport_bytes);
-
-            if (!udp) {
-                continue;
-            }
-        }
-
-
-        // Record valid IPv4 packet
-        stats.record_packet(*ipv4, header->caplen);
     }
+
     SetConsoleCtrlHandler(console_handler, FALSE);
 
-
-    // Close capture
     pcap_close(handle);
 
     std::cout << "\nCapture stopped.\n";
+
     std::cout << "Total frames received: "
               << captured_count << "\n";
 
+    std::cout << "Fragmented IPv4 packets: "
+              << fragmented_packets << "\n";
+
+    std::cout << "Non-initial fragments: "
+              << non_initial_fragments << "\n";
+
+    display_dashboard(stats);
     stats.print_report();
 }
+
+// Analyze offline PCAP file
 void analyze_pcap_file() {
 
     std::string file_path;
@@ -412,13 +444,74 @@ void analyze_pcap_file() {
         return;
     }
 
+    // Select protocol filter
+    std::cout << "\nSelect protocol filter:\n";
+    std::cout << "1. All packets\n";
+    std::cout << "2. TCP only\n";
+    std::cout << "3. UDP only\n";
+    std::cout << "4. ICMP only\n";
+    std::cout << "\nChoice: ";
+
+    int filter_choice;
+    std::cin >> filter_choice;
+
+    std::string filter;
+
+    switch (filter_choice) {
+        case 1: filter = ""; break;
+        case 2: filter = "tcp"; break;
+        case 3: filter = "udp"; break;
+        case 4: filter = "icmp"; break;
+
+        default:
+            std::cout << "Invalid filter choice.\n";
+            pcap_close(handle);
+            return;
+    }
+
+    // Apply BPF filter
+    if (!filter.empty()) {
+
+        bpf_program compiled_filter;
+
+        if (pcap_compile(
+            handle,
+            &compiled_filter,
+            filter.c_str(),
+            1,
+            PCAP_NETMASK_UNKNOWN
+        ) == -1) {
+
+            std::cerr << "Filter compilation failed: "
+                      << pcap_geterr(handle) << "\n";
+
+            pcap_close(handle);
+            return;
+        }
+
+        if (pcap_setfilter(handle, &compiled_filter) == -1) {
+
+            std::cerr << "Failed to apply filter: "
+                      << pcap_geterr(handle) << "\n";
+
+            pcap_freecode(&compiled_filter);
+            pcap_close(handle);
+            return;
+        }
+
+        pcap_freecode(&compiled_filter);
+    }
+
     std::cout << "\nAnalyzing PCAP file...\n";
 
     TrafficStats stats;
-    int captured_count = 0;
 
-    struct pcap_pkthdr* header;
-    const u_char* packet_data;
+    int captured_count = 0;
+    int fragmented_packets = 0;
+    int non_initial_fragments = 0;
+
+    struct pcap_pkthdr* header = nullptr;
+    const u_char* packet_data = nullptr;
 
     while (true) {
 
@@ -428,12 +521,10 @@ void analyze_pcap_file() {
             &packet_data
         );
 
-        // End of file
         if (result == -2) {
             break;
         }
 
-        // Capture error
         if (result == -1) {
             std::cerr << "PCAP read error: "
                       << pcap_geterr(handle) << "\n";
@@ -447,18 +538,34 @@ void analyze_pcap_file() {
         captured_count++;
 
         std::span<const uint8_t> packet(
-            packet_data,
+            reinterpret_cast<const uint8_t*>(packet_data),
             header->caplen
         );
 
+        // Decode Ethernet
         auto ethernet = decode_ethernet(packet);
 
-        if (!ethernet || ethernet->header.ether_type != 0x0800) {
+        if (!ethernet) {
             continue;
         }
 
-        auto ipv4_bytes = packet.subspan(14);
+        if (ethernet->header.ether_type != 0x0800) {
+            continue;
+        }
 
+        // Locate IPv4 header
+        auto ethernet_header_length =
+            ethernet->header.header_length;
+
+        if (packet.size() < ethernet_header_length) {
+            continue;
+        }
+
+        auto ipv4_bytes = packet.subspan(
+            ethernet_header_length
+        );
+
+        // Decode IPv4
         auto ipv4 = decode_ipv4(ipv4_bytes);
 
         if (!ipv4) {
@@ -476,25 +583,45 @@ void analyze_pcap_file() {
             continue;
         }
 
-        auto transport_bytes = ipv4_bytes.subspan(
-            ip_header_length,
-            ip_total_length - ip_header_length
-        );
+        // Check IPv4 fragmentation
+        bool is_fragmented =
+            ipv4->header.more_fragments ||
+            ipv4->header.fragment_offset > 0;
 
-        if (ipv4->header.protocol == 6) {
+        if (is_fragmented) {
+            fragmented_packets++;
+        }
 
-            if (!decode_tcp(transport_bytes)) {
-                continue;
+        if (ipv4->header.fragment_offset > 0) {
+            non_initial_fragments++;
+        }
+
+        // Only decode transport headers in the first fragment
+        if (ipv4->header.fragment_offset == 0) {
+
+            auto transport_bytes = ipv4_bytes.subspan(
+                ip_header_length,
+                ip_total_length - ip_header_length
+            );
+
+            if (ipv4->header.protocol == 6) {
+                if (!decode_tcp(transport_bytes)) {
+                    continue;
+                }
             }
-
-        } else if (ipv4->header.protocol == 17) {
-
-            if (!decode_udp(transport_bytes)) {
-                continue;
+            else if (ipv4->header.protocol == 17) {
+                if (!decode_udp(transport_bytes)) {
+                    continue;
+                }
             }
         }
 
-        stats.record_packet(*ipv4, header->caplen);
+        // Record packet exactly once
+        stats.record_packet(
+            *ipv4,
+            header->caplen,
+            ethernet->header.vlan_id
+        );
     }
 
     pcap_close(handle);
@@ -503,6 +630,12 @@ void analyze_pcap_file() {
 
     std::cout << "Total frames processed: "
               << captured_count << "\n";
+
+    std::cout << "Fragmented IPv4 packets: "
+              << fragmented_packets << "\n";
+
+    std::cout << "Non-initial fragments: "
+              << non_initial_fragments << "\n";
 
     stats.print_report();
 }
