@@ -1,10 +1,10 @@
-Start testing: Dec 17 21:25 South Africa Standard Time
+Start testing: Dec 21 20:03 South Africa Standard Time
 ----------------------------------------------------------
-1/1 Testing: WireScopePacketTests
-1/1 Test: WireScopePacketTests
+1/2 Testing: WireScopePacketTests
+1/2 Test: WireScopePacketTests
 Command: "C:/Users/Prince/wirescope/build/Debug/wirescope_tests.exe"
 Directory: C:/Users/Prince/wirescope/build
-"WireScopePacketTests" start time: Dec 17 21:25 South Africa Standard Time
+"WireScopePacketTests" start time: Dec 21 20:03 South Africa Standard Time
 Output:
 ----------------------------------------------------------
 
@@ -67,11 +67,56 @@ Tests passed: 49
 Tests failed: 0
 ====================================
 <end of output>
-Test time =   0.03 sec
+Test time =   0.07 sec
 ----------------------------------------------------------
 Test Passed.
-"WireScopePacketTests" end time: Dec 17 21:25 South Africa Standard Time
+"WireScopePacketTests" end time: Dec 21 20:03 South Africa Standard Time
 "WireScopePacketTests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Dec 17 21:25 South Africa Standard Time
+2/2 Testing: WireScopeTrafficStatsTests
+2/2 Test: WireScopeTrafficStatsTests
+Command: "C:/Users/Prince/wirescope/build/Debug/wirescope_stats_tests.exe"
+Directory: C:/Users/Prince/wirescope/build
+"WireScopeTrafficStatsTests" start time: Dec 21 20:03 South Africa Standard Time
+Output:
+----------------------------------------------------------
+
+========== TRAFFIC STATISTICS TESTS ==========
+
+[PASS] Total packet count
+[PASS] Total byte count
+[PASS] TCP packet count
+[PASS] UDP packet count
+[PASS] ICMP packet count
+[PASS] Other packet count
+[PASS] Unique source IP count
+[PASS] Most active source IP
+[PASS] Source IP packet frequency
+[PASS] Untagged packet counted
+[PASS] Untagged packet not counted as VLAN traffic
+[PASS] Untagged packet creates no VLAN entry
+[PASS] VLAN ID zero packet counted as tagged
+[PASS] VLAN ID zero entry exists
+[PASS] VLAN ID zero packet frequency
+[PASS] Q-in-Q packet counted once
+[PASS] Q-in-Q tagged packet counted once
+[PASS] Outer VLAN counted
+[PASS] Inner VLAN counted
+[PASS] Duplicate VLAN packet counted once
+[PASS] Duplicate VLAN tagged packet counted once
+[PASS] Duplicate VLAN ID counted once per packet
+
+==============================================
+Passed: 22
+Failed: 0
+==============================================
+<end of output>
+Test time =   0.20 sec
+----------------------------------------------------------
+Test Passed.
+"WireScopeTrafficStatsTests" end time: Dec 21 20:03 South Africa Standard Time
+"WireScopeTrafficStatsTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 21 20:03 South Africa Standard Time

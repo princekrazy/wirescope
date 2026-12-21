@@ -65,6 +65,7 @@ endif()
 # Automated tests
 enable_testing()
 
+# Packet decoder tests
 add_executable(wirescope_tests
     tests/packet_decoder_tests.cpp
     src/packet_decoder.cpp
@@ -76,13 +77,33 @@ target_include_directories(wirescope_tests PRIVATE
     ${PROJECT_SOURCE_DIR}/include
 )
 
+# Traffic statistics tests
+add_executable(wirescope_stats_tests
+    tests/traffic_stats_tests.cpp
+    src/traffic_stats.cpp
+    src/ipv4_decoder.cpp
+)
+
+target_include_directories(wirescope_stats_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+# Test compiler warnings
 if(MSVC)
     target_compile_options(wirescope_tests PRIVATE /W4)
+    target_compile_options(wirescope_stats_tests PRIVATE /W4)
 else()
     target_compile_options(wirescope_tests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(wirescope_stats_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# Register tests
 add_test(
     NAME WireScopePacketTests
     COMMAND wirescope_tests
+)
+
+add_test(
+    NAME WireScopeTrafficStatsTests
+    COMMAND wirescope_stats_tests
 )
