@@ -1,4 +1,4 @@
-WireScopePacketTests 24 0.000863271
-WireScopeTrafficStatsTests 14 0.00176096
-WireScopeIPv6Tests 8 0.00285736
+WireScopePacketTests 27 0.000930581
+WireScopeTrafficStatsTests 17 0.00133186
+WireScopeIPv6Tests 11 0.00231371
 ---

@@ -6,7 +6,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
-
+#include "packet/transport_decoder.hpp"
 int passed = 0;
 int failed = 0;
 
@@ -430,6 +430,290 @@ void test_truncated_fragment_header() {
         "Reject truncated IPv6 Fragment header"
     );
 }
+
+std::vector<uint8_t> make_ipv6_tcp_transport_packet(
+    uint8_t flags = 0x02,
+    bool with_hop_by_hop = false
+) {
+    const std::size_t extension_size = with_hop_by_hop ? 8 : 0;
+    std::vector<uint8_t> packet(40 + extension_size + 20, 0);
+
+    packet[0] = 0x60;
+
+    const uint16_t payload_length =
+        static_cast<uint16_t>(extension_size + 20);
+
+    packet[4] = static_cast<uint8_t>(payload_length >> 8);
+    packet[5] = static_cast<uint8_t>(payload_length);
+
+    packet[6] = with_hop_by_hop ? 0 : 6;
+    packet[7] = 64;
+
+    if (with_hop_by_hop) {
+        packet[40] = 6;
+        packet[41] = 0;
+    }
+
+    const std::size_t tcp = 40 + extension_size;
+
+    // Source port: 443
+    packet[tcp] = 0x01;
+    packet[tcp + 1] = 0xBB;
+
+    // Destination port: 51514
+    packet[tcp + 2] = 0xC9;
+    packet[tcp + 3] = 0x3A;
+
+    // TCP data offset: 20-byte header
+    packet[tcp + 12] = 0x50;
+
+    // TCP flags
+    packet[tcp + 13] = flags;
+
+    return packet;
+}
+
+std::vector<uint8_t> make_ipv6_udp_transport_packet(
+    bool with_hop_by_hop = false
+) {
+    const std::size_t extension_size = with_hop_by_hop ? 8 : 0;
+    std::vector<uint8_t> packet(40 + extension_size + 8, 0);
+
+    packet[0] = 0x60;
+
+    const uint16_t payload_length =
+        static_cast<uint16_t>(extension_size + 8);
+
+    packet[4] = static_cast<uint8_t>(payload_length >> 8);
+    packet[5] = static_cast<uint8_t>(payload_length);
+
+    packet[6] = with_hop_by_hop ? 0 : 17;
+    packet[7] = 64;
+
+    if (with_hop_by_hop) {
+        packet[40] = 17;
+        packet[41] = 0;
+    }
+
+    const std::size_t udp = 40 + extension_size;
+
+    // Source port: 5353
+    packet[udp] = 0x14;
+    packet[udp + 1] = 0xE9;
+
+    // Destination port: 5355
+    packet[udp + 2] = 0x14;
+    packet[udp + 3] = 0xEB;
+
+    // UDP length: 8
+    packet[udp + 4] = 0;
+    packet[udp + 5] = 8;
+
+    // UDP checksum
+    packet[udp + 6] = 0x12;
+    packet[udp + 7] = 0x34;
+
+    return packet;
+}
+
+void test_ipv6_tcp_transport_decode() {
+    auto packet = make_ipv6_tcp_transport_packet();
+
+    auto ipv6 = decode_ipv6(packet);
+
+    check(ipv6.has_value(), "IPv6 TCP packet decodes");
+
+    if (!ipv6) return;
+
+    auto tcp = decode_tcp(
+        std::span<const uint8_t>(packet).subspan(ipv6->transport_offset)
+    );
+
+    check(tcp.has_value(), "IPv6 TCP transport decodes");
+
+    if (!tcp) return;
+
+    check(tcp->source_port == 443, "IPv6 TCP source port");
+    check(tcp->destination_port == 51514, "IPv6 TCP destination port");
+    check(tcp->syn, "IPv6 TCP SYN flag");
+}
+
+void test_ipv6_tcp_flags() {
+    // SYN + ACK + PSH
+    auto packet = make_ipv6_tcp_transport_packet(0x1A);
+
+    auto ipv6 = decode_ipv6(packet);
+
+    if (!ipv6) {
+        check(false, "IPv6 TCP flags packet decodes");
+        return;
+    }
+
+    auto tcp = decode_tcp(
+        std::span<const uint8_t>(packet).subspan(ipv6->transport_offset)
+    );
+
+    check(tcp.has_value(), "IPv6 TCP flags header decodes");
+
+    if (!tcp) return;
+
+    check(tcp->syn, "IPv6 TCP SYN flag detected");
+    check(tcp->ack, "IPv6 TCP ACK flag detected");
+    check(tcp->psh, "IPv6 TCP PSH flag detected");
+    check(!tcp->fin, "IPv6 TCP FIN flag not set");
+}
+
+void test_ipv6_udp_transport_decode() {
+    auto packet = make_ipv6_udp_transport_packet();
+
+    auto ipv6 = decode_ipv6(packet);
+
+    check(ipv6.has_value(), "IPv6 UDP packet decodes");
+
+    if (!ipv6) return;
+
+    auto udp = decode_udp(
+        std::span<const uint8_t>(packet).subspan(ipv6->transport_offset)
+    );
+
+    check(udp.has_value(), "IPv6 UDP transport decodes");
+
+    if (!udp) return;
+
+    check(udp->source_port == 5353, "IPv6 UDP source port");
+    check(udp->destination_port == 5355, "IPv6 UDP destination port");
+    check(udp->length == 8, "IPv6 UDP length");
+    check(udp->checksum == 0x1234, "IPv6 UDP checksum");
+}
+
+void test_ipv6_tcp_after_extension_header() {
+    auto packet = make_ipv6_tcp_transport_packet(0x02, true);
+
+    auto ipv6 = decode_ipv6(packet);
+
+    check(ipv6.has_value(), "IPv6 TCP extension packet decodes");
+
+    if (!ipv6) return;
+
+    check(ipv6->transport_offset == 48,
+          "IPv6 TCP transport offset after extension");
+
+    check(ipv6->extension_header_count == 1,
+          "IPv6 TCP extension header counted");
+
+    auto tcp = decode_tcp(
+        std::span<const uint8_t>(packet).subspan(ipv6->transport_offset)
+    );
+
+    check(tcp.has_value(), "IPv6 TCP after extension decodes");
+
+    if (!tcp) return;
+
+    check(tcp->source_port == 443,
+          "IPv6 TCP source port after extension");
+}
+
+void test_ipv6_udp_after_extension_header() {
+    auto packet = make_ipv6_udp_transport_packet(true);
+
+    auto ipv6 = decode_ipv6(packet);
+
+    check(ipv6.has_value(), "IPv6 UDP extension packet decodes");
+
+    if (!ipv6) return;
+
+    check(ipv6->transport_offset == 48,
+          "IPv6 UDP transport offset after extension");
+
+    auto udp = decode_udp(
+        std::span<const uint8_t>(packet).subspan(ipv6->transport_offset)
+    );
+
+    check(udp.has_value(), "IPv6 UDP after extension decodes");
+
+    if (!udp) return;
+
+    check(udp->source_port == 5353,
+          "IPv6 UDP source port after extension");
+}
+
+void test_non_initial_fragment_skips_transport_decode() {
+    auto packet = make_ipv6_fragment_packet(0x0008, 0x12345678, 17);
+
+    // Add fragment data that resembles a UDP header.
+    packet.resize(56, 0);
+    packet[4] = 0;
+    packet[5] = 16;
+
+    packet[48] = 0x14;
+    packet[49] = 0xE9;
+    packet[50] = 0x14;
+    packet[51] = 0xEB;
+    packet[52] = 0;
+    packet[53] = 8;
+
+    auto ipv6 = decode_ipv6(packet);
+
+    check(ipv6.has_value(), "IPv6 non-initial fragment decodes");
+
+    if (!ipv6) return;
+
+    check(ipv6->is_fragment, "IPv6 fragment detected");
+    check(ipv6->fragment_offset == 8,
+          "IPv6 non-initial fragment offset detected");
+
+    std::optional<UDPHeader> udp;
+
+    if (ipv6->fragment_offset == 0) {
+        udp = decode_udp(
+            std::span<const uint8_t>(packet).subspan(ipv6->transport_offset)
+        );
+    }
+
+    check(!udp.has_value(),
+          "IPv6 non-initial fragment skips UDP decoding");
+}
+
+void test_truncated_ipv6_tcp_transport() {
+    auto packet = make_ipv6_tcp_transport_packet();
+
+    packet.resize(50);
+    packet[4] = 0;
+    packet[5] = 10;
+
+    auto ipv6 = decode_ipv6(packet);
+
+    check(ipv6.has_value(), "Truncated IPv6 TCP packet base header decodes");
+
+    if (!ipv6) return;
+
+    auto tcp = decode_tcp(
+        std::span<const uint8_t>(packet).subspan(ipv6->transport_offset)
+    );
+
+    check(!tcp.has_value(), "Truncated IPv6 TCP header rejected");
+}
+
+void test_truncated_ipv6_udp_transport() {
+    auto packet = make_ipv6_udp_transport_packet();
+
+    packet.resize(44);
+    packet[4] = 0;
+    packet[5] = 4;
+
+    auto ipv6 = decode_ipv6(packet);
+
+    check(ipv6.has_value(), "Truncated IPv6 UDP packet base header decodes");
+
+    if (!ipv6) return;
+
+    auto udp = decode_udp(
+        std::span<const uint8_t>(packet).subspan(ipv6->transport_offset)
+    );
+
+    check(!udp.has_value(), "Truncated IPv6 UDP header rejected");
+}
+
 
 int main() {
         test_first_fragment();

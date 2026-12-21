@@ -113,6 +113,7 @@ add_test(
 add_executable(wirescope_ipv6_tests
     tests/ipv6_decoder_tests.cpp
     src/ipv6_decoder.cpp
+     src/transport_decoder.cpp
 )
 
 target_include_directories(wirescope_ipv6_tests PRIVATE

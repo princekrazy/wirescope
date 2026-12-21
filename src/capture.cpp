@@ -17,6 +17,11 @@
 #include <cstdint>
 #include <iomanip>
 #include <chrono>
+#include <sstream>
+#include <filesystem>
+#include <system_error>
+#include <algorithm>
+#include <cctype>
 
 // Ctrl+C handling
 std::atomic<bool> running{true};
@@ -89,6 +94,14 @@ struct IPv6CaptureStats {
     std::size_t first_fragments = 0;
     std::size_t non_initial_fragments = 0;
     std::size_t atomic_fragments = 0;
+
+    // Successfully decoded IPv6 transport headers.
+    std::size_t tcp_headers_decoded = 0;
+    std::size_t udp_headers_decoded = 0;
+    std::size_t transport_decode_failures = 0;
+
+    // Keep a small rolling window for the dashboard.
+    std::vector<std::string> recent_transport_details;
 };
 
 // Decode and count an IPv6 Ethernet frame.
@@ -125,9 +138,7 @@ bool record_ipv6_packet(
         }
     }
 
-    // transport_protocol is metadata from the IPv6 header chain.
-    // This function does not decode TCP/UDP headers, especially for
-    // non-initial fragments whose payload does not begin with them.
+    // Classify the upper-layer protocol from the final Next Header value.
     if (ipv6->transport_protocol == 6) {
         ++stats.tcp_packets;
     } else if (ipv6->transport_protocol == 17) {
@@ -136,6 +147,82 @@ bool record_ipv6_packet(
         ++stats.icmpv6_packets;
     } else {
         ++stats.other_packets;
+    }
+
+    // A non-initial fragment starts in the middle of the transport payload,
+    // so its bytes must never be interpreted as a TCP/UDP header.
+    if (ipv6->fragment_offset > 0) {
+        return true;
+    }
+
+    // Limit the view to the IPv6 packet's declared length. This excludes
+    // Ethernet padding and ensures the transport decoder sees only IPv6 data.
+    const std::size_t ipv6_packet_length =
+        40 + static_cast<std::size_t>(ipv6->header.payload_length);
+
+    if (ipv6_packet_length > ipv6_bytes.size() ||
+        ipv6->transport_offset > ipv6_packet_length) {
+        ++stats.transport_decode_failures;
+        return true;
+    }
+
+    auto ipv6_packet = ipv6_bytes.first(ipv6_packet_length);
+    auto transport_bytes = ipv6_packet.subspan(ipv6->transport_offset);
+
+    std::ostringstream detail;
+    const std::string source_ip = format_ipv6(ipv6->header.source_ip);
+    const std::string destination_ip = format_ipv6(ipv6->header.destination_ip);
+
+    if (ipv6->transport_protocol == 6) {
+        auto tcp = decode_tcp(transport_bytes);
+
+        if (!tcp) {
+            ++stats.transport_decode_failures;
+            return true;
+        }
+
+        ++stats.tcp_headers_decoded;
+        detail << "TCP6 " << source_ip << ':' << tcp->source_port
+               << " -> " << destination_ip << ':' << tcp->destination_port
+               << " [";
+
+        bool has_flag = false;
+        const auto add_flag = [&](const char* name, bool enabled) {
+            if (!enabled) return;
+            if (has_flag) detail << ',';
+            detail << name;
+            has_flag = true;
+        };
+
+        add_flag("SYN", tcp->syn);
+        add_flag("ACK", tcp->ack);
+        add_flag("FIN", tcp->fin);
+        add_flag("RST", tcp->rst);
+        add_flag("PSH", tcp->psh);
+        add_flag("URG", tcp->urg);
+        if (!has_flag) detail << "none";
+        detail << ']';
+    } else if (ipv6->transport_protocol == 17) {
+        auto udp = decode_udp(transport_bytes);
+
+        if (!udp) {
+            ++stats.transport_decode_failures;
+            return true;
+        }
+
+        ++stats.udp_headers_decoded;
+        detail << "UDP6 " << source_ip << ':' << udp->source_port
+               << " -> " << destination_ip << ':' << udp->destination_port
+               << " (length " << udp->length << ')';
+    } else {
+        return true;
+    }
+
+    stats.recent_transport_details.push_back(detail.str());
+    if (stats.recent_transport_details.size() > 5) {
+        stats.recent_transport_details.erase(
+            stats.recent_transport_details.begin()
+        );
     }
 
     return true;
@@ -193,6 +280,23 @@ void display_dashboard(
     std::cout << "Atomic fragments: "
               << ipv6_stats.atomic_fragments << "\n";
 
+    std::cout << "\nIPv6 Transport Decoding\n";
+    std::cout << "TCP headers decoded: "
+              << ipv6_stats.tcp_headers_decoded << "\n";
+    std::cout << "UDP headers decoded: "
+              << ipv6_stats.udp_headers_decoded << "\n";
+    std::cout << "Transport decode failures: "
+              << ipv6_stats.transport_decode_failures << "\n";
+
+    if (ipv6_stats.recent_transport_details.empty()) {
+        std::cout << "No IPv6 TCP/UDP headers decoded yet.\n";
+    } else {
+        std::cout << "Recent IPv6 TCP/UDP traffic:\n";
+        for (const auto& detail : ipv6_stats.recent_transport_details) {
+            std::cout << "  " << detail << "\n";
+        }
+    }
+
     std::cout << "\nVLAN Statistics\n";
 
     std::cout << "VLAN-tagged packets: "
@@ -221,7 +325,116 @@ void display_dashboard(
 
     std::cout.flush();
 }
+// Ask whether the user wants to export captured packets.
+bool ask_for_export_path(std::string& output_path) {
+    char choice;
 
+    std::cout << "\nExport captured packets to a PCAP file? (y/n): ";
+    std::cin >> choice;
+
+    if (choice != 'y' && choice != 'Y') {
+        return false;
+    }
+
+    std::cout << "Enter output PCAP path: ";
+    std::getline(std::cin >> std::ws, output_path);
+
+    if (output_path.empty()) {
+        std::cout << "No output path provided. Export disabled.\n";
+        return false;
+    }
+
+    return true;
+}
+
+// Prevent an offline export from overwriting its input file.
+bool paths_refer_to_same_file(
+    const std::string& first,
+    const std::string& second
+) {
+    namespace fs = std::filesystem;
+
+    std::error_code error;
+
+    // Check whether both paths already refer to the same file.
+    if (fs::exists(second, error) && !error) {
+        error.clear();
+
+        if (fs::equivalent(first, second, error) && !error) {
+            return true;
+        }
+    }
+
+    // Compare normalized absolute paths as a fallback.
+    error.clear();
+    fs::path first_path = fs::weakly_canonical(first, error);
+
+    if (error) {
+        error.clear();
+        first_path = fs::absolute(first, error);
+
+        if (error) {
+            return false;
+        }
+    }
+
+    error.clear();
+    fs::path second_path = fs::weakly_canonical(second, error);
+
+    if (error) {
+        error.clear();
+        second_path = fs::absolute(second, error);
+
+        if (error) {
+            return false;
+        }
+    }
+
+    auto first_string = first_path.lexically_normal().string();
+    auto second_string = second_path.lexically_normal().string();
+
+    std::transform(
+        first_string.begin(),
+        first_string.end(),
+        first_string.begin(),
+        [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        }
+    );
+
+    std::transform(
+        second_string.begin(),
+        second_string.end(),
+        second_string.begin(),
+        [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        }
+    );
+
+    return first_string == second_string;
+}
+
+// Open a PCAP dumper for the supplied capture handle.
+pcap_dumper_t* open_pcap_export(
+    pcap_t* handle,
+    const std::string& output_path
+) {
+    pcap_dumper_t* dumper = pcap_dump_open(
+        handle,
+        output_path.c_str()
+    );
+
+    if (dumper == nullptr) {
+        std::cerr << "Failed to open PCAP export file: "
+                  << pcap_geterr(handle) << "\n";
+        return nullptr;
+    }
+
+    std::cout << "Exporting packets to: "
+              << output_path << "\n";
+
+    return dumper;
+}
 // Start live packet capture
 void capture_live_packets() {
 
@@ -349,6 +562,13 @@ void capture_live_packets() {
 
         pcap_freecode(&compiled_filter);
     }
+        // Optional PCAP export.
+    std::string export_path;
+    pcap_dumper_t* dumper = nullptr;
+
+    if (ask_for_export_path(export_path)) {
+        dumper = open_pcap_export(handle, export_path);
+    }
 
     // Initialize statistics
     TrafficStats stats;
@@ -406,6 +626,14 @@ void capture_live_packets() {
         }
 
         captured_count++;
+                // Save the original captured frame before decoding it.
+        if (dumper != nullptr) {
+            pcap_dump(
+                reinterpret_cast<u_char*>(dumper),
+                header,
+                raw_packet
+            );
+        }
 
         std::span<const uint8_t> packet(
             reinterpret_cast<const uint8_t*>(raw_packet),
@@ -501,7 +729,18 @@ else if (ipv4->header.protocol == 17) {
         );
     }
 
-    SetConsoleCtrlHandler(console_handler, FALSE);
+        SetConsoleCtrlHandler(console_handler, FALSE);
+
+    // Flush and close the export file before closing the capture handle.
+    if (dumper != nullptr) {
+        if (pcap_dump_flush(dumper) == -1) {
+            std::cerr << "Warning: Failed to flush PCAP export file.\n";
+        }
+
+        pcap_dump_close(dumper);
+        std::cout << "PCAP export saved to: "
+                  << export_path << "\n";
+    }
 
     pcap_close(handle);
 
@@ -608,6 +847,20 @@ void analyze_pcap_file() {
 
         pcap_freecode(&compiled_filter);
     }
+        // Optional export of packets that pass the selected filter.
+    std::string export_path;
+    pcap_dumper_t* dumper = nullptr;
+
+    if (ask_for_export_path(export_path)) {
+
+        if (paths_refer_to_same_file(file_path, export_path)) {
+            std::cerr << "Export path cannot be the same as "
+                      << "the input PCAP file.\n";
+        }
+        else {
+            dumper = open_pcap_export(handle, export_path);
+        }
+    }
 
     std::cout << "\nAnalyzing PCAP file...\n";
 
@@ -644,6 +897,14 @@ void analyze_pcap_file() {
         }
 
         captured_count++;
+                // Save the original packet before decoding it.
+        if (dumper != nullptr) {
+            pcap_dump(
+                reinterpret_cast<u_char*>(dumper),
+                header,
+                packet_data
+            );
+        }
 
         std::span<const uint8_t> packet(
             reinterpret_cast<const uint8_t*>(packet_data),
@@ -742,8 +1003,18 @@ stats.record_packet(
 );
     }
 
-    pcap_close(handle);
+       // Flush and close the export file before closing the input handle.
+    if (dumper != nullptr) {
+        if (pcap_dump_flush(dumper) == -1) {
+            std::cerr << "Warning: Failed to flush PCAP export file.\n";
+        }
 
+        pcap_dump_close(dumper);
+        std::cout << "PCAP export saved to: "
+                  << export_path << "\n";
+    }
+
+    pcap_close(handle);
     std::cout << "\n========== PCAP ANALYSIS COMPLETE ==========\n";
 
     std::cout << "Total frames processed: "
@@ -764,6 +1035,20 @@ stats.record_packet(
               << ipv6_stats.non_initial_fragments << "\n";
     std::cout << "Atomic IPv6 fragments: "
               << ipv6_stats.atomic_fragments << "\n";
+
+    std::cout << "IPv6 TCP headers decoded: "
+              << ipv6_stats.tcp_headers_decoded << "\n";
+    std::cout << "IPv6 UDP headers decoded: "
+              << ipv6_stats.udp_headers_decoded << "\n";
+    std::cout << "IPv6 transport decode failures: "
+              << ipv6_stats.transport_decode_failures << "\n";
+
+    if (!ipv6_stats.recent_transport_details.empty()) {
+        std::cout << "Recent IPv6 TCP/UDP traffic:\n";
+        for (const auto& detail : ipv6_stats.recent_transport_details) {
+            std::cout << "  " << detail << "\n";
+        }
+    }
 
     stats.print_report();
 }

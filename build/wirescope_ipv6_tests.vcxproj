@@ -366,6 +366,7 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
   <ItemGroup>
     <ClCompile Include="C:\Users\Prince\wirescope\tests\ipv6_decoder_tests.cpp" />
     <ClCompile Include="C:\Users\Prince\wirescope\src\ipv6_decoder.cpp" />
+    <ClCompile Include="C:\Users\Prince\wirescope\src\transport_decoder.cpp" />
   </ItemGroup>
   <ItemGroup />
   <ItemGroup>
