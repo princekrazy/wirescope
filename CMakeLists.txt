@@ -19,6 +19,7 @@ add_executable(wirescope
     src/transport_decoder.cpp
     src/traffic_stats.cpp
     src/capture.cpp
+    src/ipv6_decoder.cpp
 )
 
 target_include_directories(wirescope PRIVATE
@@ -106,4 +107,20 @@ add_test(
 add_test(
     NAME WireScopeTrafficStatsTests
     COMMAND wirescope_stats_tests
+)
+
+# IPv6 decoder tests
+add_executable(wirescope_ipv6_tests
+    tests/ipv6_decoder_tests.cpp
+    src/ipv6_decoder.cpp
+)
+
+target_include_directories(wirescope_ipv6_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+# Register IPv6 tests
+add_test(
+    NAME WireScopeIPv6Tests
+    COMMAND wirescope_ipv6_tests
 )

@@ -3,6 +3,7 @@
 
 #include "packet/packet_decoder.hpp"
 #include "packet/ipv4_decoder.hpp"
+#include "packet/ipv6_decoder.hpp"
 #include "packet/transport_decoder.hpp"
 #include "packet/traffic_stats.hpp"
 
@@ -73,8 +74,78 @@ bool list_network_interfaces() {
     return true;
 }
 
+
+// IPv6 counters are kept separately because TrafficStats currently
+// records IPv4Packet objects only.
+struct IPv6CaptureStats {
+    std::size_t total_packets = 0;
+    std::size_t tcp_packets = 0;
+    std::size_t udp_packets = 0;
+    std::size_t icmpv6_packets = 0;
+    std::size_t other_packets = 0;
+
+    // IPv6 fragmentation counters.
+    std::size_t fragmented_packets = 0;
+    std::size_t first_fragments = 0;
+    std::size_t non_initial_fragments = 0;
+    std::size_t atomic_fragments = 0;
+};
+
+// Decode and count an IPv6 Ethernet frame.
+// Returns true when the frame was IPv6, even if its IPv6 header was invalid.
+bool record_ipv6_packet(
+    std::span<const uint8_t> packet,
+    std::size_t ethernet_header_length,
+    IPv6CaptureStats& stats
+) {
+    if (packet.size() < ethernet_header_length) {
+        return true;
+    }
+
+    auto ipv6_bytes = packet.subspan(ethernet_header_length);
+    auto ipv6 = decode_ipv6(ipv6_bytes);
+
+    if (!ipv6) {
+        return true;
+    }
+
+    ++stats.total_packets;
+
+    // Count IPv6 fragments. An atomic fragment has a Fragment header,
+    // but its offset is zero and no additional fragments follow.
+    if (ipv6->is_fragment) {
+        ++stats.fragmented_packets;
+
+        if (ipv6->fragment_offset > 0) {
+            ++stats.non_initial_fragments;
+        } else if (ipv6->more_fragments) {
+            ++stats.first_fragments;
+        } else {
+            ++stats.atomic_fragments;
+        }
+    }
+
+    // transport_protocol is metadata from the IPv6 header chain.
+    // This function does not decode TCP/UDP headers, especially for
+    // non-initial fragments whose payload does not begin with them.
+    if (ipv6->transport_protocol == 6) {
+        ++stats.tcp_packets;
+    } else if (ipv6->transport_protocol == 17) {
+        ++stats.udp_packets;
+    } else if (ipv6->transport_protocol == 58) {
+        ++stats.icmpv6_packets;
+    } else {
+        ++stats.other_packets;
+    }
+
+    return true;
+}
+
 // Display traffic dashboard
-void display_dashboard(const TrafficStats& stats) {
+void display_dashboard(
+    const TrafficStats& stats,
+    const IPv6CaptureStats& ipv6_stats
+) {
     auto snapshot = stats.get_snapshot();
 
     std::cout << "\033[2J\033[H";
@@ -85,6 +156,8 @@ void display_dashboard(const TrafficStats& stats) {
 
     std::cout << "IPv4 packets analyzed: "
               << snapshot.total_packets << "\n";
+    std::cout << "IPv6 packets analyzed: "
+              << ipv6_stats.total_packets << "\n";
 
     std::cout << "Total bytes: "
               << snapshot.total_bytes << "\n";
@@ -103,6 +176,22 @@ void display_dashboard(const TrafficStats& stats) {
     std::cout << "UDP:  " << snapshot.udp_packets << "\n";
     std::cout << "ICMP: " << snapshot.icmp_packets << "\n";
     std::cout << "Other: " << snapshot.other_packets << "\n";
+
+    std::cout << "\nIPv6 Protocol Breakdown\n";
+    std::cout << "TCP:   " << ipv6_stats.tcp_packets << "\n";
+    std::cout << "UDP:   " << ipv6_stats.udp_packets << "\n";
+    std::cout << "ICMPv6:" << ipv6_stats.icmpv6_packets << "\n";
+    std::cout << "Other: " << ipv6_stats.other_packets << "\n";
+
+    std::cout << "\nIPv6 Fragment Statistics\n";
+    std::cout << "Packets with Fragment header: "
+              << ipv6_stats.fragmented_packets << "\n";
+    std::cout << "First fragments: "
+              << ipv6_stats.first_fragments << "\n";
+    std::cout << "Non-initial fragments: "
+              << ipv6_stats.non_initial_fragments << "\n";
+    std::cout << "Atomic fragments: "
+              << ipv6_stats.atomic_fragments << "\n";
 
     std::cout << "\nVLAN Statistics\n";
 
@@ -263,6 +352,7 @@ void capture_live_packets() {
 
     // Initialize statistics
     TrafficStats stats;
+    IPv6CaptureStats ipv6_stats;
 
     int captured_count = 0;
     int fragmented_packets = 0;
@@ -288,7 +378,7 @@ void capture_live_packets() {
         if (now - last_dashboard_update >=
             std::chrono::seconds(1)) {
 
-            display_dashboard(stats);
+            display_dashboard(stats, ipv6_stats);
             last_dashboard_update = now;
         }
 
@@ -329,6 +419,17 @@ void capture_live_packets() {
             continue;
         }
 
+        // Handle IPv6 frames (EtherType 0x86DD).
+        if (ethernet->header.ether_type == 0x86DD) {
+            record_ipv6_packet(
+                packet,
+                ethernet->header.header_length,
+                ipv6_stats
+            );
+            continue;
+        }
+
+        // Continue with the existing IPv4 processing path.
         if (ethernet->header.ether_type != 0x0800) {
             continue;
         }
@@ -408,14 +509,24 @@ else if (ipv4->header.protocol == 17) {
 
     std::cout << "Total frames received: "
               << captured_count << "\n";
+    std::cout << "IPv6 packets analyzed: "
+              << ipv6_stats.total_packets << "\n";
 
     std::cout << "Fragmented IPv4 packets: "
               << fragmented_packets << "\n";
-
-    std::cout << "Non-initial fragments: "
+    std::cout << "Non-initial IPv4 fragments: "
               << non_initial_fragments << "\n";
 
-    display_dashboard(stats);
+    std::cout << "IPv6 packets with Fragment header: "
+              << ipv6_stats.fragmented_packets << "\n";
+    std::cout << "First IPv6 fragments: "
+              << ipv6_stats.first_fragments << "\n";
+    std::cout << "Non-initial IPv6 fragments: "
+              << ipv6_stats.non_initial_fragments << "\n";
+    std::cout << "Atomic IPv6 fragments: "
+              << ipv6_stats.atomic_fragments << "\n";
+
+    display_dashboard(stats, ipv6_stats);
     stats.print_report();
 }
 
@@ -501,6 +612,7 @@ void analyze_pcap_file() {
     std::cout << "\nAnalyzing PCAP file...\n";
 
     TrafficStats stats;
+    IPv6CaptureStats ipv6_stats;
 
     int captured_count = 0;
     int fragmented_packets = 0;
@@ -545,6 +657,17 @@ void analyze_pcap_file() {
             continue;
         }
 
+        // Handle IPv6 frames (EtherType 0x86DD).
+        if (ethernet->header.ether_type == 0x86DD) {
+            record_ipv6_packet(
+                packet,
+                ethernet->header.header_length,
+                ipv6_stats
+            );
+            continue;
+        }
+
+        // Continue with the existing IPv4 processing path.
         if (ethernet->header.ether_type != 0x0800) {
             continue;
         }
@@ -625,12 +748,22 @@ stats.record_packet(
 
     std::cout << "Total frames processed: "
               << captured_count << "\n";
+    std::cout << "IPv6 packets analyzed: "
+              << ipv6_stats.total_packets << "\n";
 
     std::cout << "Fragmented IPv4 packets: "
               << fragmented_packets << "\n";
-
-    std::cout << "Non-initial fragments: "
+    std::cout << "Non-initial IPv4 fragments: "
               << non_initial_fragments << "\n";
+
+    std::cout << "IPv6 packets with Fragment header: "
+              << ipv6_stats.fragmented_packets << "\n";
+    std::cout << "First IPv6 fragments: "
+              << ipv6_stats.first_fragments << "\n";
+    std::cout << "Non-initial IPv6 fragments: "
+              << ipv6_stats.non_initial_fragments << "\n";
+    std::cout << "Atomic IPv6 fragments: "
+              << ipv6_stats.atomic_fragments << "\n";
 
     stats.print_report();
 }

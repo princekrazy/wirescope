@@ -1,10 +1,10 @@
-Start testing: Dec 21 20:03 South Africa Standard Time
+Start testing: Dec 21 21:38 South Africa Standard Time
 ----------------------------------------------------------
-1/2 Testing: WireScopePacketTests
-1/2 Test: WireScopePacketTests
+1/3 Testing: WireScopePacketTests
+1/3 Test: WireScopePacketTests
 Command: "C:/Users/Prince/wirescope/build/Debug/wirescope_tests.exe"
 Directory: C:/Users/Prince/wirescope/build
-"WireScopePacketTests" start time: Dec 21 20:03 South Africa Standard Time
+"WireScopePacketTests" start time: Dec 21 21:38 South Africa Standard Time
 Output:
 ----------------------------------------------------------
 
@@ -67,18 +67,18 @@ Tests passed: 49
 Tests failed: 0
 ====================================
 <end of output>
-Test time =   0.07 sec
+Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"WireScopePacketTests" end time: Dec 21 20:03 South Africa Standard Time
+"WireScopePacketTests" end time: Dec 21 21:38 South Africa Standard Time
 "WireScopePacketTests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-2/2 Testing: WireScopeTrafficStatsTests
-2/2 Test: WireScopeTrafficStatsTests
+2/3 Testing: WireScopeTrafficStatsTests
+2/3 Test: WireScopeTrafficStatsTests
 Command: "C:/Users/Prince/wirescope/build/Debug/wirescope_stats_tests.exe"
 Directory: C:/Users/Prince/wirescope/build
-"WireScopeTrafficStatsTests" start time: Dec 21 20:03 South Africa Standard Time
+"WireScopeTrafficStatsTests" start time: Dec 21 21:38 South Africa Standard Time
 Output:
 ----------------------------------------------------------
 
@@ -112,11 +112,54 @@ Passed: 22
 Failed: 0
 ==============================================
 <end of output>
-Test time =   0.20 sec
+Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"WireScopeTrafficStatsTests" end time: Dec 21 20:03 South Africa Standard Time
+"WireScopeTrafficStatsTests" end time: Dec 21 21:38 South Africa Standard Time
 "WireScopeTrafficStatsTests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Dec 21 20:03 South Africa Standard Time
+3/3 Testing: WireScopeIPv6Tests
+3/3 Test: WireScopeIPv6Tests
+Command: "C:/Users/Prince/wirescope/build/Debug/wirescope_ipv6_tests.exe"
+Directory: C:/Users/Prince/wirescope/build
+"WireScopeIPv6Tests" start time: Dec 21 21:38 South Africa Standard Time
+Output:
+----------------------------------------------------------
+[PASS] Decode first IPv6 fragment
+[PASS] Decode non-initial IPv6 fragment
+[PASS] Decode last IPv6 fragment
+[PASS] Decode IPv6 fragment identification
+[PASS] Reject nonzero IPv6 fragment reserved bits
+[PASS] Reject truncated IPv6 Fragment header
+[PASS] Valid IPv6 packet
+[PASS] Reject packet shorter than 40 bytes
+[PASS] Reject incorrect IP version
+[PASS] Decode IPv6 header fields
+[PASS] Decode source IPv6 address
+[PASS] Decode destination IPv6 address
+[PASS] Identify TCP
+[PASS] Identify UDP
+[PASS] Identify ICMPv6
+[PASS] Identify unknown protocol
+[PASS] Format IPv6 address
+[PASS] Reject truncated Hop-by-Hop header
+[PASS] Reject extension header exceeding payload
+[PASS] Reject excessive extension-header chain
+[PASS] Reject truncated IPv6 payload
+[PASS] Accept zero-length IPv6 payload
+[PASS] Traverse Hop-by-Hop header to TCP
+[PASS] Traverse Fragment header to UDP
+
+IPv6 Decoder Tests
+Passed: 24
+Failed: 0
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"WireScopeIPv6Tests" end time: Dec 21 21:38 South Africa Standard Time
+"WireScopeIPv6Tests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 21 21:38 South Africa Standard Time

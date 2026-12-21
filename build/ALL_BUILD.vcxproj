@@ -178,6 +178,10 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <Project>{EB5B9066-A438-3F48-82E1-4FCBFBD786FD}</Project>
       <Name>wirescope</Name>
     </ProjectReference>
+    <ProjectReference Include="C:\Users\Prince\wirescope\build\wirescope_ipv6_tests.vcxproj">
+      <Project>{F3208C17-1108-3ED9-A6DA-CD8A3D2D39FC}</Project>
+      <Name>wirescope_ipv6_tests</Name>
+    </ProjectReference>
     <ProjectReference Include="C:\Users\Prince\wirescope\build\wirescope_stats_tests.vcxproj">
       <Project>{79100EB3-27E6-3241-BA81-6151F7F40DEE}</Project>
       <Name>wirescope_stats_tests</Name>
